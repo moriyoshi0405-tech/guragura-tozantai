@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#7a76a8"><meta name="apple-mobile-web-app-capable" content="yes"><title>ぐらぐら登山隊</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 28 13 9l5 7 4-5 8 17z' fill='%236b5a78'/><path d='M13 9l-4 7 4-1 3 2 2-1z' fill='%23fff3e2'/><path d='M22 11V3l7 3-7 3' fill='%23d8483a'/></svg>">
+<style>
+  :root{--ink:#3b2f4a;--paper:#fff4e0;--red:#d8483a;--gold:#f0b93a;--l:env(safe-area-inset-left);--r:env(safe-area-inset-right);--t:env(safe-area-inset-top);--b:env(safe-area-inset-bottom)}
+  /* 指で触る画面のための決まり: 引っぱって更新・拡大・長押しの選択を止める */
+  html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;background:#e8b79c;font:14px/1.55 "Hiragino Maru Gothic ProN","Hiragino Sans","BIZ UDPGothic",sans-serif;color:var(--ink)}
+  [hidden]{display:none!important}
+  button,input{font:inherit}
+  #view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+  .pill{min-height:38px;padding:0 14px;border-radius:19px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;touch-action:manipulation;pointer-events:auto;white-space:nowrap}
+  .main{background:var(--red);color:#fff}
+  .pill:focus-visible,input:focus-visible,#colors button:focus-visible,#title button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  /* 左上: ボタンの列 → いまの目標 の順に縦に積む */
+  #left{position:fixed;left:calc(12px + var(--l));top:calc(10px + var(--t));display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:min(440px,calc(100vw - 144px));pointer-events:none}
+  #bar{display:flex;gap:6px;flex-wrap:wrap}
+  #goal,#end p,#title p{word-break:auto-phrase;text-wrap:pretty}#goal{max-width:300px;box-sizing:border-box;padding:8px 13px 9px;border-radius:14px;background:#fff4e0ee;border-left:6px solid var(--red)}
+  #goal b{display:block;font-size:15px;line-height:1.35}#goal p{margin:2px 0 0;font-size:12.5px;line-height:1.5}#goal i{font-style:normal;font-weight:700;color:var(--red)}
+  #say{display:none;gap:6px;flex-wrap:wrap}#say.on{display:flex}#say.on~#goal{display:none}
+  /* 右上: 山の断面図。だれがどこまで登ったか */
+  #map{position:fixed;right:calc(10px + var(--r));top:calc(10px + var(--t));width:112px;height:104px;pointer-events:none}
+  #tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}#tags span{position:absolute;left:0;top:0;padding:1px 9px;border-radius:11px;background:#3b2f4acc;color:#fff;font-size:12px;white-space:nowrap;will-change:transform}#tags span em{display:none;font-style:normal;position:absolute;left:50%;bottom:24px;transform:translateX(-50%);padding:4px 11px;border-radius:13px;background:var(--paper);color:var(--ink);font-weight:700;font-size:13px}#tags span.talk em{display:block}
+  #big{position:fixed;left:50%;top:27%;transform:translate(-50%,-50%) rotate(-2deg);max-width:88vw;padding:9px 24px;border-radius:15px;background:var(--red);color:#fff;text-align:center;font-size:21px;font-weight:700;pointer-events:none;opacity:0;transition:opacity .3s}#big.on{opacity:1}
+  /* 右下: 手と跳ぶボタン(スマホ) */
+  #pad{display:none}.touch.play #pad{display:block}
+  #pad button{position:fixed;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:50%;border:3px solid var(--ink);background:#fff4e0dd;color:var(--ink);font-weight:700;font-size:12px;line-height:1.2;touch-action:none;padding:0}
+  #hand0,#hand1{width:82px;height:82px;bottom:calc(26px + var(--b))}#hand0{right:calc(108px + var(--r))}#hand1{right:calc(14px + var(--r))}#hand0 svg{transform:scaleX(-1)}
+  #jump{width:68px;height:68px;right:calc(66px + var(--r));bottom:calc(118px + var(--b))}
+  #pad svg{width:34px;height:34px;display:block}#pad .reach{background:var(--gold)}#pad .grip{background:var(--red);color:#fff}#pad .lift{background:var(--gold);font-size:11px}
+  #stick{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;box-sizing:border-box;border-radius:50%;border:3px solid #fff9;background:#fff2;pointer-events:none}#stick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#fff4e0ee;border:3px solid var(--ink);box-sizing:border-box}
+  #keys{display:none;position:fixed;right:calc(14px + var(--r));bottom:14px;margin:0;padding:10px 14px;border-radius:12px;background:#fff4e0e6;font-size:12px;line-height:1.75}.play:not(.touch):not(.learned) #keys{display:block}#keys b{display:inline-block;min-width:98px}
+  /* 部屋の画面・達成の画面 */
+  .card{position:fixed;box-sizing:border-box;background:var(--paper);border:3px solid var(--ink);border-radius:18px;overflow:auto;touch-action:pan-y;z-index:5}
+  #party{left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:16px 18px}
+  #close{position:absolute;right:14px;top:12px}#party h2{margin:0 0 14px;font-size:18px}#party label{display:block;font-size:12px;margin:10px 0 4px}
+  #party input{box-sizing:border-box;width:100%;height:42px;padding:0 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:inherit;font-size:16px;-webkit-user-select:text;user-select:text}
+  .row{display:flex;gap:8px;align-items:end;margin-top:12px;flex-wrap:wrap}.row div{flex:1;min-width:130px}
+  #colors{display:flex;gap:7px;flex-wrap:wrap}#colors button{width:31px;height:31px;border-radius:50%;border:3px solid var(--paper);box-shadow:0 0 0 2px #0002;padding:0;cursor:pointer}#colors button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+  #room{font-size:30px;font-weight:700;letter-spacing:.16em;margin:0;line-height:1.25}#members{list-style:none;margin:8px 0;padding:0}#members li{display:flex;align-items:center;gap:8px;padding:2px 0}#members i{width:14px;height:14px;border-radius:50%}
+  #note{margin:10px 0 0;font-size:12.5px;min-height:1em;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+  #end{left:50%;bottom:calc(16px + var(--b));transform:translateX(-50%);width:min(430px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:14px 20px 16px}#end h2{margin:0;font-size:22px;color:var(--red)}#end p{margin:2px 0 8px}#end ul{list-style:none;padding:0;margin:0}#end li{display:flex;gap:10px;align-items:center;padding:2px 0;font-size:13px}#end li b{margin-right:auto}#end li i{width:13px;height:13px;border-radius:50%}
+  /* はじめの画面 */
+  #title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(9vh + var(--t)) 16px calc(7vh + var(--b));box-sizing:border-box;pointer-events:none;z-index:4}
+  #title h1{margin:0;text-align:center;font-size:min(15.5vw,92px);line-height:1.12;color:var(--paper);-webkit-text-stroke:min(1.6vw,9px) var(--ink);paint-order:stroke fill;font-weight:700}
+  #title h1 span{display:inline-block;animation:wob 1.7s ease-in-out infinite alternate}#title h1 span:nth-child(2n){animation-direction:alternate-reverse}#title h1 span:nth-child(3n){animation-duration:1.35s}#title h1 .r{color:var(--gold)}
+  @keyframes wob{from{transform:rotate(-7deg) translateY(2px)}to{transform:rotate(7deg) translateY(-5px)}}
+  #title div{display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:auto}#title p{margin:0 0 4px;padding:4px 14px;border-radius:12px;background:#fff4e0e6;text-align:center;font-size:13px}
+  #title button{min-width:236px;min-height:54px;border-radius:27px;font-size:17px;border-width:3px}
+  .panel #title{visibility:hidden}body:not(.play) #left,body:not(.play) #map{visibility:hidden}
+  @media (max-height:480px){#title{padding-top:calc(5vh + var(--t));padding-bottom:calc(5vh + var(--b))}#title h1{font-size:min(10vw,21vh)}#title div{flex-direction:row;flex-wrap:wrap;justify-content:center}#title div{max-width:480px}#title p{margin:0 40px}#title button{min-width:190px;min-height:48px}
+    #left{width:min(400px,46vw)}#hand0,#hand1{width:74px;height:74px;bottom:calc(14px + var(--b))}#hand0{right:calc(98px + var(--r))}#jump{width:62px;height:62px;right:calc(62px + var(--r));bottom:calc(96px + var(--b))}#map{width:96px;height:89px}#end{bottom:calc(8px + var(--b));padding:9px 18px}#end .row{margin-top:6px}}
+  @media (min-width:640px) and (min-height:481px){#title{padding-bottom:calc(5vh + var(--b))}#title div{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:12px;max-width:560px}#title p{width:100%;box-sizing:border-box}}
+  @media (prefers-reduced-motion:reduce){#title h1 span{animation:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/","cannon-es":"./vendor/cannon-es.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0"></canvas>
+<div id="tags"></div>
+<div id="left"><div id="bar"><button id="open-party" class="pill" type="button" aria-expanded="false" aria-controls="party">友だちと</button><button id="talk" class="pill" type="button" hidden>ひとこと</button><button id="sound" class="pill" type="button" aria-pressed="true">音 入</button><button id="back" class="pill" type="button">野営地へ</button><button id="catch" class="pill main" type="button" hidden>仲間のところへ</button></div><div id="say"></div><div id="goal" aria-live="polite"></div></div>
+<svg id="map" viewBox="0 0 112 104" aria-hidden="true"></svg>
+<div id="big" role="status"></div>
+<div id="pad"><button id="hand0" type="button" aria-label="左手"><svg viewBox="0 0 32 32" fill="currentColor"><path d="M10 28h12v-5c2-2 3-5 3-9 0-6-3-10-8-10s-9 4-9 10v2c-1-2-4-2-5 0s1 4 3 5l4 3z"/></svg><span>左手</span></button><button id="hand1" type="button" aria-label="右手"><svg viewBox="0 0 32 32" fill="currentColor"><path d="M10 28h12v-5c2-2 3-5 3-9 0-6-3-10-8-10s-9 4-9 10v2c-1-2-4-2-5 0s1 4 3 5l4 3z"/></svg><span>右手</span></button><button id="jump" type="button"><span>跳ぶ</span></button></div>
+<div id="keys"><b>W A S D</b>歩く<br><b>左クリック / Q</b>左手でつかむ<br><b>右クリック / E</b>右手でつかむ<br><b>スペース</b>跳ぶ・持ち上げる<br><b>マウス</b>見回す（手の高さも変わる）</div>
+<div id="stick" hidden><i></i></div>
+<section id="title" aria-label="はじめの画面"><h1 aria-label="ぐらぐら登山隊"><span class="r">ぐ</span><span class="r">ら</span><span class="r">ぐ</span><span class="r">ら</span><br><span>登</span><span>山</span><span>隊</span></h1><div><p>ふらつく体で、つかんで、押して、引っぱりあげて。<br>みんなで頂上の鐘を鳴らそう（1〜4人）</p><button id="with" class="pill main" type="button">友だちと登る</button><button id="solo" class="pill" type="button">ひとりで登る</button></div></section>
+<section id="party" class="card" aria-label="友だちと登る" hidden>
+  <h2>友だちと登る</h2><button id="close" class="pill" type="button">閉じる</button>
+  <div id="before"><label for="who">名前</label><input id="who" maxlength="12" autocomplete="off" placeholder="隊員"></div>
+  <label>上着の色</label><div id="colors"></div>
+  <div id="rooms"><div class="row"><button id="make" class="pill main" type="button">部屋を作る</button></div><form id="enter" class="row"><div><label for="code">部屋コード（6文字）</label><input id="code" maxlength="12" autocomplete="off" autocapitalize="characters"></div><button class="pill" type="submit">入る</button></form></div>
+  <div id="after" hidden><label>部屋コード</label><p id="room"></p><ul id="members"></ul><div class="row"><button id="copy" class="pill main" type="button">招待リンクをコピー</button><button id="leave" class="pill" type="button">部屋を出る</button></div></div>
+  <p id="note" role="status"></p>
+</section>
+<section id="end" class="card" aria-label="達成" hidden><h2>全員、登頂！</h2><p></p><ul></ul><div class="row"><button id="again" class="pill main" type="button">ふもとから、もう一度</button><button id="stay" class="pill" type="button">景色をながめる</button></div></section>
+<noscript>このゲームには JavaScript が必要です。</noscript>
+<script>addEventListener('error',function(e){if(!window.__game){var n=document.getElementById('big');n.textContent='読みこめませんでした。通信の状態を確かめて、開き直してください。';n.className='on'}},true)</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
