@@ -1,0 +1,28 @@
+/** 音。録音は使わず、その場で合成する。はじめに画面をさわるまでは鳴らない(ブラウザの決まり)。 */
+const SCALE = [0, 2, 4, 7, 9], NOTE = (n) => 261.63 * 2 ** ((12 * Math.floor(n / 5) + SCALE[((n % 5) + 5) % 5]) / 12);
+export class Sound {
+  constructor(on) { this.on = on; this.ctx = null; this.next = 0; this.step = 0; this.height = 0; this.done = false; }
+  wake() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; } const A = window.AudioContext ?? window.webkitAudioContext; if (!A) return;
+    const c = (this.ctx = new A()); this.out = c.createGain(); this.out.gain.value = this.on ? 0.8 : 0; const comp = c.createDynamicsCompressor(); this.out.connect(comp).connect(c.destination); this.music = c.createGain(); this.music.gain.value = 0.32; this.music.connect(this.out);
+    const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.noise = n;
+    const w = c.createBufferSource(); w.buffer = n; w.loop = true; this.windF = c.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.frequency.value = 320; this.windF.Q.value = 0.6; this.wind = c.createGain(); this.wind.gain.value = 0.03; w.connect(this.windF).connect(this.wind).connect(this.out); w.start(); this.next = c.currentTime + 0.3;
+  }
+  toggle(on) { this.on = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.05); }
+  tone(f, len, vol = 0.2, type = 'sine', to = f, at = 0, dest = this.out) { const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to !== f) o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(dest); o.start(t); o.stop(t + len + 0.03); }
+  puff(f, len, vol = 0.2, at = 0, type = 'lowpass') { const c = this.ctx; if (!c) return; const t = c.currentTime + at, s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; q.type = type; q.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(q).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + len + 0.02); }
+  /** 出来事の音。far は 0(近い)〜1(遠い)。 */
+  play(name, k = 1) {
+    if (!this.ctx) return; const v = Math.max(0, Math.min(1, k));
+    ({ grip: () => { this.puff(900, 0.09, 0.22 * v); this.tone(210, 0.1, 0.12 * v, 'triangle', 150); }, letgo: () => this.puff(1500, 0.06, 0.07 * v), slick: () => this.tone(900, 0.16, 0.05 * v, 'sine', 420), slip: () => this.tone(700, 0.22, 0.08 * v, 'triangle', 240),
+      jump: () => this.tone(230, 0.2, 0.12 * v, 'triangle', 480), land: () => { this.puff(420, 0.13, 0.28 * v); this.tone(120, 0.12, 0.16 * v, 'sine', 70); }, splat: () => { this.puff(520, 0.3, 0.42 * v); this.tone(170, 0.3, 0.26 * v, 'sine', 52); this.tone(620, 0.5, 0.06 * v, 'triangle', 160, 0.08); }, bonk: () => { this.tone(430, 0.12, 0.28 * v, 'square', 300); this.tone(300, 0.2, 0.25 * v, 'sine', 160); this.puff(1300, 0.08, 0.3 * v); },
+      fell: () => this.tone(880, 0.75, 0.1 * v, 'triangle', 130), lift: () => this.tone(170, 0.24, 0.16 * v, 'triangle', 340), lower: () => this.tone(320, 0.2, 0.1 * v, 'triangle', 170), climbed: () => { this.tone(NOTE(5), 0.16, 0.12 * v, 'triangle'); this.tone(NOTE(7), 0.22, 0.12 * v, 'triangle', NOTE(7), 0.08); }, step: () => this.puff(260 + Math.random() * 160, 0.05, 0.055 * v),
+      camp: () => [5, 7, 8, 10, 12].forEach((n, i) => this.tone(NOTE(n), 0.7, 0.13, 'triangle', NOTE(n), i * 0.09)), latch: () => { this.puff(2200, 0.05, 0.25); this.tone(520, 0.1, 0.2, 'square', 380); this.tone(NOTE(7), 0.5, 0.13, 'triangle', NOTE(7), 0.1); this.tone(NOTE(10), 0.7, 0.13, 'triangle', NOTE(10), 0.2); }, timber: () => { this.puff(700, 1.3, 0.25); this.tone(95, 1.2, 0.25, 'sawtooth', 48); this.puff(260, 0.6, 0.8, 1.35); this.tone(62, 0.6, 0.5, 'sine', 34, 1.35); },
+      say: () => { this.tone(540, 0.08, 0.1, 'triangle', 620); this.tone(700, 0.1, 0.1, 'triangle', 760, 0.08); }, bell: () => { for (const r of [0, 2.6]) for (const [m, a, l] of [[0.5, 0.4, 7], [1, 0.42, 6], [1.19, 0.24, 5], [1.5, 0.18, 4], [2, 0.2, 4], [2.74, 0.12, 2.6], [3, 0.07, 2], [4.1, 0.05, 1.2]]) this.tone(147 * m, l, a * (r ? 0.6 : 1), 'sine', 147 * m * 0.998, r); this.puff(900, 0.12, 0.5); } }[name] ?? (() => {}))();
+  }
+  /** 風と、木琴のような小さな音楽。高い所ほど風が強い。 */
+  update(height) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime; this.wind.gain.setTargetAtTime(0.022 + Math.max(0, height) * 0.0022 + 0.012 * Math.sin(t * 0.4), t, 0.5); this.windF.frequency.setTargetAtTime(280 + height * 16 + 90 * Math.sin(t * 0.27), t, 0.5); if (this.next < t - 1) this.next = t + 0.1;
+    while (this.next < t + 0.25) { const i = this.step++, beat = this.done ? 0.24 : 0.29, bar = Math.floor(i / 16) % 8, root = [0, -2, -4, -3, 0, 3, -2, -1][bar], at = this.next - t, tune = [4, -1, 7, -1, 5, 4, -1, 2, -1, 4, 5, -1, 7, -1, 9, -1], alt = [7, 5, -1, 4, -1, 2, 4, -1, 5, -1, 2, -1, 0, -1, -1, -1], n = (bar % 2 ? alt : tune)[i % 16]; if (i % 8 === 0) this.tone(NOTE(root - 5), 0.9, 0.2, 'sine', NOTE(root - 5), at, this.music); if (i % 4 === 2) this.tone(NOTE(root + 2), 0.28, 0.07, 'triangle', NOTE(root + 2), at, this.music); if (n >= 0 && Math.floor(i / 128) % 2 === 0) { this.tone(NOTE(n + (this.done ? 5 : 0)), 0.42, 0.13, 'triangle', NOTE(n + (this.done ? 5 : 0)), at, this.music); this.tone(NOTE(n) * 4, 0.07, 0.03, 'sine', NOTE(n) * 4, at, this.music); } this.next += beat; }
+  }
+}
