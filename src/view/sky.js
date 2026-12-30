@@ -1,0 +1,29 @@
+/** 空・雲海・遠くの山・舞う葉。鐘が鳴ると霧が晴れる(clear が 0 → 1)。 */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { blob, dice, paint } from './mountain.js';
+
+const C = (h) => new THREE.Color(h), DAWN = { top: C(0x7a76a8), mid: C(0xe3a79c), low: C(0xffd3a1), fog: C(0xf3c3a4), sun: C(0xffd9a6), sky: C(0xcbb8dc), earth: C(0x8f6f86) }, DAY = { top: C(0x3f7fc4), mid: C(0xa9d3ec), low: C(0xffe6bd), fog: C(0xd9dfea), sun: C(0xfff0cf), sky: C(0xd4e4f7), earth: C(0xa98f8c) };
+export class Sky {
+  constructor(scene, cfg) {
+    this.scene = scene; this.clear = 0; scene.fog = new THREE.Fog(DAWN.fog.clone(), 12, 62);
+    this.uni = { top: { value: DAWN.top.clone() }, mid: { value: DAWN.mid.clone() }, low: { value: DAWN.low.clone() }, dir: { value: new THREE.Vector3(-0.62, 0.3, -0.72).normalize() } };
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.uni, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'varying vec3 d; uniform vec3 top, mid, low, dir; void main(){ vec3 n = normalize(d); float h = n.y; vec3 c = mix(low, mid, smoothstep(-0.02,0.26,h)); c = mix(c, top, smoothstep(0.2,0.85,h)); float s = max(dot(n,dir),0.0); c += vec3(1.0,0.72,0.42)*(pow(s,9.0)*0.28) + vec3(1.0,0.9,0.7)*smoothstep(0.9989,0.9993,s); gl_FragColor = vec4(c,1.0);\n#include <colorspace_fragment>\n}' })); this.dome.renderOrder = -1; scene.add(this.dome);
+    this.sun = new THREE.DirectionalLight(DAWN.sun, 2.6); this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(cfg.shadow); Object.assign(this.sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 70 }); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.05; scene.add(this.sun, this.sun.target); this.hemi = new THREE.HemisphereLight(DAWN.sky, DAWN.earth, 2.25); scene.add(this.hemi);
+    // 雲海: ふわふわの玉をたくさん浮かべる
+    const r = dice(11), n = 210; this.puffs = new THREE.InstancedMesh(blob(1, 1, 0.1), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a5668, fog: true }), n); this.puffs.frustumCulled = false; this.seed = Array.from({ length: n }, (_, i) => { const near = i < 120, a = r() * 6.283, d = near ? 6 + r() * 46 : 50 + r() * 120; return { x: 14 + Math.cos(a) * d, z: -44 + Math.sin(a) * d * 1.1, y: -8.6 - r() * 2.4, s: (near ? 3 : 7) + r() * (near ? 3.6 : 9), k: 0.32 + r() * 0.2, w: r() * 6 }; }); this.m = new THREE.Matrix4(); this.drift(0); scene.add(this.puffs);
+    // 遠くの山
+    const far = [], q = dice(5); for (let i = 0; i < 17; i++) { const a = (i / 17) * 6.283 + q() * 0.2, d = 150 + q() * 110, h = 34 + q() * 60, g = new THREE.ConeGeometry(h * (0.75 + q() * 0.35), h, 7, 4).toNonIndexed(), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const s = Math.sin(p.getX(k) * 0.21 + p.getZ(k) * 0.33 + i) * 3; if (p.getY(k) < h * 0.45) p.setXYZ(k, p.getX(k) + s, p.getY(k), p.getZ(k) + s); } g.computeVertexNormals(); g.translate(14 + Math.cos(a) * d, h / 2 - 22, -44 + Math.sin(a) * d); far.push(paint(g, (v, c) => c.set(v.y > h * 0.52 - 22 ? 0xfff4ec : i % 2 ? 0x7f86b8 : 0x8f8fbd))); }
+    this.far = new THREE.Mesh(mergeGeometries(far), new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.12 })); scene.add(this.far);
+    // 舞う葉
+    const leaf = new THREE.BufferGeometry(); leaf.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.09, 0.055, 0.02, 0, 0, 0, -0.09, -0.055, 0.02, 0], 3)); leaf.setIndex([0, 1, 2, 0, 2, 3]); leaf.computeVertexNormals(); this.leaves = new THREE.InstancedMesh(leaf, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 70); this.leaves.frustumCulled = false; for (let i = 0; i < 70; i++) this.leaves.setColorAt(i, C([0xd8452a, 0xee8b2f, 0xf0b93a][i % 3])); this.bits = Array.from({ length: 70 }, () => ({ x: r() * 26 - 13, y: r() * 11, z: r() * 26 - 13, a: r() * 6, s: 0.5 + r() })); this.o = new THREE.Object3D(); scene.add(this.leaves);
+  }
+  drift(t) { this.seed.forEach((p, i) => { this.m.makeScale(p.s, p.s * p.k, p.s * 0.85); this.m.setPosition(p.x + Math.sin(t * 0.05 + p.w) * 3, p.y + Math.sin(t * 0.22 + p.w * 2) * 0.35, p.z + Math.cos(t * 0.04 + p.w) * 2); this.puffs.setMatrixAt(i, this.m); }); this.puffs.instanceMatrix.needsUpdate = true; }
+  /** at: 影と葉の中心(見ている隊員) */
+  update(dt, t, at, eye, clear) {
+    this.clear += (clear - this.clear) * Math.min(1, dt * 0.55); const k = this.clear, mix = (n, out) => out.copy(DAWN[n]).lerp(DAY[n], k); mix('top', this.uni.top.value); mix('mid', this.uni.mid.value); mix('low', this.uni.low.value); mix('fog', this.scene.fog.color); mix('sun', this.sun.color); mix('sky', this.hemi.color); mix('earth', this.hemi.groundColor); this.scene.fog.near = 12 + k * 40; this.scene.fog.far = 62 + k * 260; this.far.material.opacity = 0.12 + k * 0.88; this.sun.intensity = 2.6 + k * 0.7;
+    const s = 0.5, sx = Math.round(at[0] / s) * s, sy = Math.round(at[1] / s) * s, sz = Math.round(at[2] / s) * s; this.sun.target.position.set(sx, sy, sz); this.sun.position.set(sx - 15, sy + 27, sz + 13); this.dome.position.copy(eye); if ((this.n = (this.n ?? 0) + 1) % 3 === 0) this.drift(t);
+    this.bits.forEach((b, i) => { b.x += (0.9 + Math.sin(t * 0.7 + b.a) * 0.6) * b.s * dt; b.y -= (0.32 + 0.25 * Math.sin(t * 1.9 + b.a)) * b.s * dt; b.z += Math.cos(t * 0.9 + b.a) * 0.5 * dt; const w = (v, l) => ((v % l) + l) % l; this.o.position.set(at[0] - 13 + w(b.x - at[0], 26), at[1] - 3 + w(b.y - at[1], 11), at[2] - 13 + w(b.z - at[2], 26)); this.o.scale.setScalar(Math.min(1, Math.max(0, (this.o.position.distanceTo(eye) - 2.2) / 2))); this.o.rotation.set(t * 2.1 * b.s + b.a, b.a + t, t * 1.3); this.o.updateMatrix(); this.leaves.setMatrixAt(i, this.o.matrix); }); this.leaves.instanceMatrix.needsUpdate = true;
+  }
+}
